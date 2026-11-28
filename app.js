@@ -74,7 +74,7 @@ async function loadAll() {
     sb.from("reviews").select("*").order("visited_on", { ascending: false }).limit(2000),
     sb.from("likes").select("review_id,user_id"),
     sb.from("comments").select("review_id"),
-    sb.from("stars").select("user_id,restaurant_id,created_at"),
+    sb.from("stars").select("*"),
   ]);
   const bad = [p, r, v, l, c, s].find((x) => x.error);
   if (bad) { S.err = t("loadFail"); S.loaded = true; console.error(bad.error); return; }
@@ -321,6 +321,8 @@ function viewWant() {
   if (!mine.length) return emptyState("☆", t("wantEmpty"), t("wantEmptyBody"), addBtn);
   return [h("div", { class: "toolbar" }, h("span"), addBtn), ...mine.map((s) => {
     const r = S.restaurants.get(s.restaurant_id); if (!r) return null;
+    const saved = s.review_id && S.reviews.find((x) => x.id === s.review_id);
+    if (saved) return reviewCard(saved);
     const g = groups.get(r.id);
     if (g) return placeRow(g);
     return h("a", { class: "place", href: "#/r/" + r.id },
@@ -488,6 +490,8 @@ function reviewCard(rv, opts = {}) {
       h("div", { class: "actions" },
         h("button", { class: "ghost" + (liked ? " liked" : ""), type: "button", title: [...likers].map(nameOf).join(", "), onclick: () => toggleLike(rv.id) }, liked ? "♥" : "♡", " ", t("like"), " ", t("likes", likers.size)),
         h("button", { class: "ghost", type: "button", onclick: () => { if (S.openComments.has(rv.id)) S.openComments.delete(rv.id); else S.openComments.add(rv.id); drawComments(rv, cbox); } }, "💬 ", t("comments"), ccount ? " " + ccount : ""),
+        !isMine(rv.author_id) ? (() => { const on = iStarred(rv.restaurant_id);
+          return h("button", { class: "ghost" + (on ? " wanted" : ""), type: "button", "aria-pressed": String(on), onclick: () => toggleStar(rv.restaurant_id, rv.id) }, on ? "★" : "☆", " ", t("wantToGo")); })() : null,
         h("span", { class: "sp" }),
         canManage(rv.author_id) ? [
           h("button", { class: "ghost", type: "button", onclick: () => openForm({ review: rv }) }, t("edit")),
@@ -504,13 +508,19 @@ async function toggleLike(rid) {
   const { error } = had ? await sb.from("likes").delete().match({ review_id: rid, user_id: S.me.id }) : await sb.from("likes").insert({ review_id: rid });
   if (error) { if (had) set.add(S.me.id); else set.delete(S.me.id); renderMain(); }
 }
-async function toggleStar(rid) {
+// "想去": saves a restaurant to my list; from a post, it also remembers which post (review_id)
+async function toggleStar(rid, reviewId) {
   const had = iStarred(rid);
   if (had) S.stars = S.stars.filter((s) => !(s.restaurant_id === rid && s.user_id === S.me.id));
-  else S.stars.push({ user_id: S.me.id, restaurant_id: rid, created_at: new Date().toISOString() });
+  else S.stars.push({ user_id: S.me.id, restaurant_id: rid, review_id: reviewId || null, created_at: new Date().toISOString() });
   renderMain();
-  const { error } = had ? await sb.from("stars").delete().match({ restaurant_id: rid, user_id: S.me.id }) : await sb.from("stars").insert({ restaurant_id: rid });
-  if (error) refresh();
+  let res;
+  if (had) res = await sb.from("stars").delete().match({ restaurant_id: rid, user_id: S.me.id });
+  else {
+    res = await sb.from("stars").insert(reviewId ? { restaurant_id: rid, review_id: reviewId } : { restaurant_id: rid });
+    if (res.error && reviewId) res = await sb.from("stars").insert({ restaurant_id: rid }); // database not updated yet
+  }
+  if (res.error) refresh();
 }
 async function drawComments(rv, box) {
   if (!S.openComments.has(rv.id)) { box.replaceChildren(); return; }

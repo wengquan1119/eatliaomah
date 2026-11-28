@@ -183,6 +183,7 @@ create policy "delete own comment or admin" on public.comments for delete to aut
 create table public.stars (
   user_id uuid not null default auth.uid() references public.profiles(id) on delete cascade,
   restaurant_id uuid not null references public.restaurants(id) on delete cascade,
+  review_id uuid references public.reviews(id) on delete set null,
   created_at timestamptz not null default now(),
   primary key (user_id, restaurant_id)
 );
