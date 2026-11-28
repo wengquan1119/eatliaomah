@@ -214,7 +214,10 @@ function buildShell() {
   q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { S.q = q.value; if (route().name === "r") location.hash = "#/"; else renderMain(); }, 150); });
   app.replaceChildren(
     h("header", { class: "top" }, h("div", { class: "wrap" },
-      h("div", { class: "brand" }, logo(), langBtn(() => { shellBuilt = false; buildShell(); })),
+      h("div", { class: "brand" }, h("a", { class: "logolink", href: "#/", "aria-label": t("tabFeed"), onclick: () => {
+        S.q = ""; S.who = ""; q.value = "";
+        if (route().name === "feed") { renderMain(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      } }, logo()), langBtn(() => { shellBuilt = false; buildShell(); })),
       h("div", { class: "search" },
         searchIcon(), q,
         h("button", { class: "clr", type: "button", "aria-label": "clear", onclick: () => { q.value = ""; S.q = ""; renderMain(); q.focus(); } }, "✕")),
