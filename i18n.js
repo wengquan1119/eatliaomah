@@ -48,7 +48,7 @@ export const STRINGS = {
     myName: "我的名字", saved: "已保存", language: "语言 Language", myStats: (r, p) => `写了 ${r} 篇食评，去过 ${p} 家店`,
     admin: "管理员", adminInvite: "邀请码", adminInviteHint: "把邀请码和网址给朋友，他们就能注册。改了之后旧的就不能用。",
     change: "修改", members: "成员", makeAdmin: "设为管理员", removeAdmin: "取消管理员", adminBadge: "管理员", copy: "复制", copied: "已复制",
-    you: "你",
+    you: "你", back: "返回", viewProfile: "看我的主页", statReviews: "篇食评", statPlaces: "家店", statAvg: "平均给分", statLikes: "个赞", noPostsYet: "还没写过食评",
   },
   en: {
     tagline: "Eat first, then you know",
@@ -98,7 +98,7 @@ export const STRINGS = {
     myName: "My name", saved: "Saved", language: "Language 语言", myStats: (r, p) => `${r} reviews, ${p} places`,
     admin: "Admin", adminInvite: "Invite code", adminInviteHint: "Send friends this code and the site link so they can sign up. Changing it stops the old code working.",
     change: "Change", members: "Members", makeAdmin: "Make admin", removeAdmin: "Remove admin", adminBadge: "Admin", copy: "Copy", copied: "Copied",
-    you: "you",
+    you: "you", back: "Back", viewProfile: "View my profile", statReviews: "reviews", statPlaces: "places", statAvg: "avg rating", statLikes: "likes", noPostsYet: "No reviews yet",
   },
 };
 

@@ -52,6 +52,8 @@ function avatar(uid) {
   let hsh = 0; for (const c of String(uid)) hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
   return h("span", { class: "av", style: `background:${AV_COLORS[hsh % AV_COLORS.length]}`, title: name, "aria-hidden": "true" }, [...name][0] || "?");
 }
+const userHref = (uid) => "#/u/" + uid;
+const ulink = (uid, ...kids) => h("a", { class: "ulink", href: userHref(uid) }, ...kids);
 const nameOf = (uid) => (S.profiles.get(uid) || {}).display_name || "?";
 const isMine = (uid) => S.me && uid === S.me.id;
 const canManage = (uid) => S.me && (uid === S.me.id || S.me.is_admin);
@@ -250,7 +252,7 @@ function renderMain() {
   if (!S.loaded) { main.replaceChildren(h("div", { class: "empty" }, t("loading"))); return; }
   if (S.err) { main.replaceChildren(h("div", { class: "empty" }, h("div", null, S.err), h("button", { class: "btn", onclick: () => refresh() }, t("retry")))); return; }
   const r = route();
-  const views = { feed: viewFeed, places: viewPlaces, want: viewWant, me: viewMe, r: () => viewRestaurant(r.id) };
+  const views = { feed: viewFeed, places: viewPlaces, want: viewWant, me: viewMe, r: () => viewRestaurant(r.id), u: () => viewUser(r.id) };
   main.replaceChildren(...[].concat((views[r.name] || viewFeed)()));
 }
 window.addEventListener("hashchange", () => { renderMain(); window.scrollTo({ top: 0 }); });
@@ -361,12 +363,35 @@ function viewRestaurant(id) {
     out.push(h("div", { class: "h2" }, t("whoAte")));
     out.push(h("section", { class: "panel people" }, [...g.authors.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([uid, last]) => {
       const theirs = reviews.filter((x) => x.author_id === uid);
-      return h("div", { class: "person" }, avatar(uid), h("span", { class: "nm" }, nameOf(uid), isMine(uid) ? ` (${t("you")})` : ""),
+      return h("a", { class: "person ulink", href: userHref(uid) }, avatar(uid), h("span", { class: "nm" }, nameOf(uid), isMine(uid) ? ` (${t("you")})` : ""),
         starsEl(theirs[0].rating, "12px"), h("span", { class: "dt" }, theirs.length > 1 ? `${theirs.length}× · ` : "", fmtDate(last)));
     })));
   }
-  if (wanters.length) out.push(h("div", { class: "h2" }, t("whoWants")), h("div", { class: "avrow" }, wanters.map((u) => h("span", { style: "display:inline-flex;align-items:center;gap:6px;font-size:13px" }, avatar(u), nameOf(u)))));
+  if (wanters.length) out.push(h("div", { class: "h2" }, t("whoWants")), h("div", { class: "avrow" }, wanters.map((u) => h("a", { class: "ulink", href: userHref(u), style: "display:inline-flex;align-items:center;gap:6px;font-size:13px" }, avatar(u), nameOf(u)))));
   reviews.forEach((rv) => out.push(reviewCard(rv, { hideName: true })));
+  return out;
+}
+function viewUser(uid) {
+  const p = S.profiles.get(uid);
+  if (!p) return emptyState("🙂", "404", null, h("a", { class: "btn", href: "#/" }, t("tabFeed")));
+  const theirs = S.reviews.filter((x) => x.author_id === uid).sort((a, b) => b.visited_on.localeCompare(a.visited_on) || b.created_at.localeCompare(a.created_at));
+  const places = new Set(theirs.map((x) => x.restaurant_id)).size;
+  const avg = theirs.length ? theirs.reduce((s, x) => s + Number(x.rating), 0) / theirs.length : 0;
+  const likesGot = theirs.reduce((s, x) => s + ((S.likes.get(x.id) || new Set()).size), 0);
+  const wants = S.stars.filter((s) => s.user_id === uid).map((s) => S.restaurants.get(s.restaurant_id)).filter(Boolean);
+  const big = avatar(uid); big.classList.add("av-lg");
+  const stat = (n, label) => h("div", { class: "stat" }, h("b", null, n), h("span", null, label));
+  const out = [
+    h("a", { class: "back", href: "javascript:history.back()" }, "← " + t("back")),
+    h("section", { class: "rpage" },
+      h("div", { class: "person" }, big, h("div", { style: "min-width:0" },
+        h("h2", null, p.display_name, isMine(uid) ? ` (${t("you")})` : ""),
+        h("div", { class: "who" }, "@" + p.username, p.is_admin ? " · " : "", p.is_admin ? h("span", { class: "badge" }, t("adminBadge")) : null))),
+      h("div", { class: "stats" }, stat(theirs.length, t("statReviews")), stat(places, t("statPlaces")), stat(theirs.length ? fmtScore(avg) : "–", t("statAvg")), stat(likesGot, t("statLikes")))),
+  ];
+  if (wants.length) out.push(h("div", { class: "h2" }, "☆ " + t("tabWant")), h("div", { class: "chips" }, wants.map((r) => h("a", { class: "chip", href: "#/r/" + r.id, style: "text-decoration:none" }, r.name))));
+  if (!theirs.length) out.push(emptyState("🍜", t("noPostsYet"), null, null));
+  theirs.forEach((rv) => out.push(reviewCard(rv)));
   return out;
 }
 function viewMe() {
@@ -376,7 +401,7 @@ function viewMe() {
   const out = [
     h("section", { class: "panel" },
       h("div", { class: "person" }, avatar(S.me.id), h("span", { class: "nm" }, h("b", null, S.me.display_name), " @" + S.me.username), S.me.is_admin ? h("span", { class: "badge" }, t("adminBadge")) : null),
-      h("div", { class: "who" }, t("myStats", myReviews.length, new Set(myReviews.map((x) => x.restaurant_id)).size)),
+      h("div", { class: "who" }, t("myStats", myReviews.length, new Set(myReviews.map((x) => x.restaurant_id)).size), " · ", h("a", { href: userHref(S.me.id) }, t("viewProfile"))),
       h("label", { for: "meName", class: "label" }, t("myName")),
       h("div", { class: "inline" }, nameIn, h("button", { class: "btn sec", onclick: async () => {
         const v = nameIn.value.trim(); if (!v) return;
@@ -409,8 +434,8 @@ function adminPanel() {
       if (error) msg.textContent = t("errGeneric"); else { codeEl.textContent = v; codeIn.value = ""; msg.textContent = t("saved"); }
     } }, t("change"))),
     h("div", { class: "label" }, t("members") + ` (${members.length})`),
-    h("div", { class: "people" }, members.map((p) => h("div", { class: "person" }, avatar(p.id),
-      h("span", { class: "nm" }, p.display_name, h("span", { class: "who" }, " @" + p.username)),
+    h("div", { class: "people" }, members.map((p) => h("div", { class: "person" }, ulink(p.id, avatar(p.id)),
+      h("span", { class: "nm" }, ulink(p.id, p.display_name), h("span", { class: "who" }, " @" + p.username)),
       p.is_admin ? h("span", { class: "badge" }, t("adminBadge")) : null,
       p.id !== S.me.id ? h("button", { class: "ghost", onclick: async () => {
         const { error } = await sb.rpc("set_admin", { p_user: p.id, p_admin: !p.is_admin });
@@ -456,7 +481,7 @@ function reviewCard(rv, opts = {}) {
       notes,
       longNotes ? h("button", { class: "more", type: "button", onclick: (e) => { notes.classList.remove("clamp"); e.target.remove(); } }, "…") : null,
       chips.length ? h("div", { class: "chips" }, chips) : null,
-      h("div", { class: "who", style: "display:flex;align-items:center;gap:8px" }, avatar(rv.author_id), h("span", null, h("b", null, nameOf(rv.author_id)), isMine(rv.author_id) ? ` (${t("you")})` : "")),
+      h("div", { class: "who", style: "display:flex;align-items:center;gap:8px" }, ulink(rv.author_id, avatar(rv.author_id), h("span", null, h("b", null, nameOf(rv.author_id)), isMine(rv.author_id) ? ` (${t("you")})` : ""))),
       h("div", { class: "actions" },
         h("button", { class: "ghost" + (liked ? " liked" : ""), type: "button", title: [...likers].map(nameOf).join(", "), onclick: () => toggleLike(rv.id) }, liked ? "♥" : "♡", " ", t("like"), " ", t("likes", likers.size)),
         h("button", { class: "ghost", type: "button", onclick: () => { if (S.openComments.has(rv.id)) S.openComments.delete(rv.id); else S.openComments.add(rv.id); drawComments(rv, cbox); } }, "💬 ", t("comments"), ccount ? " " + ccount : ""),
@@ -503,8 +528,8 @@ async function drawComments(rv, box) {
   });
   box.replaceChildren(
     ...(list.length ? list.map((c) => h("div", { class: "cmt" },
-      avatar(c.author_id),
-      h("span", { class: "t" }, h("b", null, nameOf(c.author_id)), c.body),
+      ulink(c.author_id, avatar(c.author_id)),
+      h("span", { class: "t" }, ulink(c.author_id, h("b", null, nameOf(c.author_id))), c.body),
       canManage(c.author_id) ? h("button", { class: "x2", type: "button", "aria-label": t("del"), onclick: async () => {
         const { error } = await sb.from("comments").delete().eq("id", c.id);
         if (!error) { S.comments.set(rv.id, list.filter((x) => x.id !== c.id)); S.ccount.set(rv.id, Math.max(0, (S.ccount.get(rv.id) || 1) - 1)); renderMain(); }
