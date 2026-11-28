@@ -245,6 +245,7 @@ function renderTabs() {
   $("#tabs").replaceChildren(
     tab("feed", "#/", t("tabFeed"), S.loaded ? list.length : null),
     tab("places", "#/places", t("tabPlaces"), S.loaded ? groupPlaces(list).length : null),
+    tab("map", "#/map", t("tabMap")),
     tab("want", "#/want", "☆ " + t("tabWant"), S.loaded ? mine : null),
     tab("me", "#/me", t("tabMe")));
 }
@@ -255,7 +256,7 @@ function renderMain() {
   if (!S.loaded) { main.replaceChildren(h("div", { class: "empty" }, t("loading"))); return; }
   if (S.err) { main.replaceChildren(h("div", { class: "empty" }, h("div", null, S.err), h("button", { class: "btn", onclick: () => refresh() }, t("retry")))); return; }
   const r = route();
-  const views = { feed: viewFeed, places: viewPlaces, want: viewWant, me: viewMe, r: () => viewRestaurant(r.id), u: () => viewUser(r.id) };
+  const views = { feed: viewFeed, places: viewPlaces, map: viewMap, want: viewWant, me: viewMe, r: () => viewRestaurant(r.id), u: () => viewUser(r.id) };
   main.replaceChildren(...[].concat((views[r.name] || viewFeed)()));
 }
 window.addEventListener("hashchange", () => { renderMain(); window.scrollTo({ top: 0 }); });
@@ -297,20 +298,26 @@ function viewPlaces() {
   if (!S.reviews.length) return emptyState("🍽", t("emptyTitle"), t("emptyBody"), h("button", { class: "btn", onclick: () => openForm() }, t("writeFirst")));
   if (S.q && !list.length) return noResult();
   const groups = groupPlaces(list);
-  const sorters = { recent: (a, b) => b.last.localeCompare(a.last), rating: (a, b) => b.avg - a.avg || b.reviews.length - a.reviews.length, count: (a, b) => b.authors.size - a.authors.size || b.avg - a.avg };
+  const sorters = { recent: (a, b) => b.last.localeCompare(a.last), rating: (a, b) => b.avg - a.avg || b.reviews.length - a.reviews.length, count: (a, b) => b.authors.size - a.authors.size || b.avg - a.avg,
+    near: (a, b) => (kmTo(a.r) ?? 1e9) - (kmTo(b.r) ?? 1e9) };
   groups.sort(sorters[S.sort] || sorters.recent);
-  const sel = h("select", { "aria-label": t("placesSort"), onchange: (e) => { S.sort = e.target.value; renderMain(); } },
+  const sel = h("select", { "aria-label": t("placesSort"), onchange: async (e) => {
+      S.sort = e.target.value;
+      if (S.sort === "near" && !S.pos) { try { await locateMe(); } catch (err) { alertLine(t("locationFail")); } }
+      renderMain(); } },
+    h("option", { value: "near" }, "📍 " + t("sortNear")),
     h("option", { value: "recent" }, t("sortRecent")), h("option", { value: "rating" }, t("sortRating")), h("option", { value: "count" }, t("sortCount")));
   sel.value = S.sort;
   return [h("div", { class: "toolbar" }, whoFilter() || h("span"), sel), ...groups.map(placeRow)];
 }
 function placeRow(g) {
   const names = [...g.authors.keys()].slice(0, 3).map(nameOf).join(", ");
+  const km = kmTo(g.r);
   return h("a", { class: "place", href: "#/r/" + g.r.id },
     h("div", { class: "thumb" }, g.photo && S.urls.get(g.photo) ? h("img", { src: S.urls.get(g.photo), alt: "", loading: "lazy" }) : "🍽"),
     h("div", { class: "info" },
       h("strong", null, g.r.name),
-      h("span", { class: "sub" }, g.r.area || t("noArea")),
+      h("span", { class: "sub" }, km != null ? h("b", { class: "dist" }, fmtKm(km) + " · ") : null, g.r.area || t("noArea")),
       h("span", { class: "sub" }, t("eatenBy", names, g.authors.size), " · ", t("lastAte"), " ", fmtDate(g.last))),
     h("div", { class: "score" }, h("span", { class: "num" }, fmtScore(g.avg)), starsEl(g.avg, "12px"), h("span", { class: "cnt" }, t("reviewsN", g.reviews.length))));
 }
@@ -585,17 +592,20 @@ function openRestEdit(r) {
   const map = h("input", { id: "reMap", value: r.map_url || "", type: "url", maxlength: 500, placeholder: t("fMapPh") });
   const err = h("div", { class: "err" });
   const btn = h("button", { class: "btn", type: "button" }, t("save"));
+  const pin = locationPicker(r.lat != null ? { lat: r.lat, lng: r.lng } : null, () => [name.value, area.value].filter(Boolean).join(" "));
+  map.addEventListener("input", () => { const ll = latLngFromUrl(map.value); if (ll) pin.set(ll); });
   const d = dialog(t("restInfo"), [
     h("div", { class: "field" }, h("label", { for: "reName" }, t("fRestaurant")), name),
     h("div", { class: "field" }, h("label", { for: "reArea" }, t("fArea")), area),
-    h("div", { class: "field" }, h("label", { for: "reMap" }, t("fMap")), map), err],
+    h("div", { class: "field" }, h("label", { for: "reMap" }, t("fMap")), map),
+    pin.el, err],
     [h("button", { class: "btn sec", type: "button", onclick: () => d.close() }, t("cancel")), btn]);
   btn.addEventListener("click", async () => {
     const m = map.value.trim();
     if (!name.value.trim()) { err.textContent = t("errName"); return; }
     if (m && !safeHttps(m)) { err.textContent = t("errMapUrl"); return; }
     btn.disabled = true;
-    const { error } = await sb.from("restaurants").update({ name: name.value.trim(), area: area.value.trim() || null, map_url: m || null }).eq("id", r.id);
+    const { error } = await sb.from("restaurants").update(Object.assign({ name: name.value.trim(), area: area.value.trim() || null, map_url: m || null }, pin.get() || {})).eq("id", r.id);
     btn.disabled = false;
     if (error) { err.textContent = t("errGeneric"); return; }
     d.close(); refresh();
@@ -668,6 +678,7 @@ function restaurantPicker(initial, prefillName) {
       if (exact) return exact.id;
       const m = mapIn.value.trim();
       if (m && !safeHttps(m)) throw new Error(t("errMapUrl"));
+      if (!loc) loc = latLngFromUrl(m);
       const { data, error } = await sb.from("restaurants").insert({ name, area, map_url: m || null, lat: loc && loc.lat, lng: loc && loc.lng }).select().single();
       if (error) {
         if (error.code === "23505") { await loadAll(); const again = [...S.restaurants.values()].find((r) => norm(r.name) === norm(name) && norm(r.area) === norm(area)); if (again) return again.id; }
@@ -862,4 +873,156 @@ if (SUPABASE_URL.includes("YOUR-PROJECT")) {
   sb.auth.getSession().then(({ data }) => onSession(data.session));
   sb.auth.onAuthStateChange((_evt, session) => { setTimeout(() => onSession(session), 0); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.session && S.loaded) refresh(); });
+}
+
+/* ================= map ================= */
+let leafletP;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (!leafletP) leafletP = new Promise((res, rej) => {
+    document.head.append(h("link", { rel: "stylesheet", href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" }));
+    const sc = h("script", { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" });
+    sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error("leaflet")); };
+    document.head.append(sc);
+  });
+  return leafletP;
+}
+const KL = [3.139, 101.6869];
+const osm = (L) => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" });
+function distKm(a, b) {
+  const R = 6371, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function kmTo(r) { return S.pos && r && r.lat != null ? distKm(S.pos, { lat: r.lat, lng: r.lng }) : null; }
+function fmtKm(km) { return km < 1 ? Math.round(km * 1000 / 10) * 10 + " m" : (km < 10 ? km.toFixed(1) : Math.round(km)) + " km"; }
+try { const p = JSON.parse(localStorage.getItem("pos") || "null"); if (p && Date.now() - p.at < 6 * 3600e3) S.pos = { lat: p.lat, lng: p.lng }; } catch (e) {}
+async function locateMe() {
+  const p = await getPos(); S.pos = p;
+  try { localStorage.setItem("pos", JSON.stringify(Object.assign({ at: Date.now() }, p))); } catch (e) {}
+  return p;
+}
+function alertLine(msg) { const m = $("#main"); if (m) m.prepend(h("div", { class: "notice warn" }, msg)); }
+function latLngFromUrl(u) {
+  u = String(u || "");
+  const m = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
+}
+function pinIcon(L, label, want) {
+  return L.divIcon({ className: "pin" + (want ? " want" : ""), html: "<span><i>" + String(label).replace(/[^0-9.☆★]/g, "") + "</i></span>", iconSize: [36, 44], iconAnchor: [18, 42], popupAnchor: [0, -38] });
+}
+const meIcon = (L) => L.divIcon({ className: "me-dot", html: "<span></span>", iconSize: [20, 20], iconAnchor: [10, 10] });
+
+function viewMap() {
+  S.mapFilter = S.mapFilter || "all";
+  S.radius = S.radius ?? 0;
+  const groups = new Map(groupPlaces(filteredReviews()).map((g) => [g.r.id, g]));
+  const wantIds = new Set(S.stars.filter((x) => x.user_id === S.me.id).map((x) => x.restaurant_id));
+  let items = [...S.restaurants.values()]
+    .filter((r) => (S.mapFilter === "want" ? wantIds.has(r.id) : groups.has(r.id) || (!S.q && wantIds.has(r.id))))
+    .map((r) => ({ r, g: groups.get(r.id), want: wantIds.has(r.id), km: kmTo(r) }));
+  const unlocated = items.filter((x) => x.r.lat == null);
+  items = items.filter((x) => x.r.lat != null);
+  if (S.pos && S.radius) items = items.filter((x) => x.km <= S.radius);
+  items.sort((a, b) => (S.pos ? a.km - b.km : (b.g ? b.g.avg : 0) - (a.g ? a.g.avg : 0)));
+
+  const chip = (on, label, fn) => h("button", { type: "button", "aria-pressed": String(on), onclick: fn }, label);
+  const msg = h("span", { class: "hint" });
+  const locBtn = h("button", { class: "btn" + (S.pos ? " sec" : ""), type: "button", onclick: async () => {
+    locBtn.disabled = true; msg.textContent = "…";
+    try { await locateMe(); if (!S.radius) S.radius = 5; renderMain(); } catch (e) { msg.textContent = t("locationFail"); locBtn.disabled = false; }
+  } }, "📍 " + (S.pos ? t("updateLoc") : t("nearMe")));
+  const box = h("div", { class: "mapbox", id: "mapBox" }, h("div", { class: "hint", style: "padding:16px" }, t("loading")));
+  const list = items.map((x) => x.g ? placeRow(x.g) : h("a", { class: "place", href: "#/r/" + x.r.id },
+    h("div", { class: "thumb" }, "☆"),
+    h("div", { class: "info" }, h("strong", null, x.r.name), h("span", { class: "sub" }, x.km != null ? h("b", { class: "dist" }, fmtKm(x.km) + " · ") : null, x.r.area || t("noArea")), h("span", { class: "sub" }, t("wanted"))),
+    h("div", { class: "score" }, h("span", { class: "cnt" }, t("reviewsN", 0)))));
+  setTimeout(() => initMap(box, items), 0);
+  return [
+    h("div", { class: "toolbar" }, h("div", { class: "seg" },
+      chip(S.mapFilter === "all", t("mapAll"), () => { S.mapFilter = "all"; renderMain(); }),
+      chip(S.mapFilter === "want", "☆ " + t("tabWant"), () => { S.mapFilter = "want"; renderMain(); })), h("div", { class: "inline" }, locBtn, msg)),
+    S.pos ? h("div", { class: "seg" }, [1, 3, 5, 10, 0].map((km) => chip(S.radius === km, km ? `≤ ${km} km` : t("mapAll"), () => { S.radius = km; renderMain(); }))) : null,
+    box,
+    unlocated.length ? h("div", { class: "notice" }, t("unlocated", unlocated.length), " ",
+      unlocated.slice(0, 6).map((x, i) => [i ? "、" : "", h("a", { href: "#/r/" + x.r.id }, x.r.name)])) : null,
+    h("div", { class: "h2" }, S.pos ? (S.radius ? t("nearbyN", items.length, S.radius) : t("byDistance")) : t("onMapN", items.length)),
+    ...(list.length ? list : [h("div", { class: "empty" }, S.pos && S.radius ? t("noneNearby") : t("noPins"))]),
+  ];
+}
+async function initMap(box, items) {
+  if (!box.isConnected) return;
+  let L;
+  try { L = await loadLeaflet(); } catch (e) { box.replaceChildren(h("div", { class: "hint", style: "padding:16px" }, t("mapFail"))); return; }
+  if (!box.isConnected) return;
+  box.replaceChildren();
+  const map = L.map(box, { zoomControl: true, attributionControl: true });
+  osm(L).addTo(map);
+  const pts = [];
+  for (const x of items) {
+    const ll = [x.r.lat, x.r.lng]; pts.push(ll);
+    const pop = h("div", { class: "pop" },
+      h("a", { href: "#/r/" + x.r.id, class: "pop-name" }, x.r.name),
+      x.g ? h("div", null, starsEl(x.g.avg, "13px"), " ", h("b", null, fmtScore(x.g.avg)), " · ", t("reviewsN", x.g.reviews.length)) : h("div", null, "☆ " + t("wanted")),
+      x.g ? h("div", { class: "who" }, t("eatenBy", [...x.g.authors.keys()].slice(0, 3).map(nameOf).join(", "), x.g.authors.size)) : null,
+      h("div", { class: "who" }, x.km != null ? fmtKm(x.km) + " · " : "", x.r.area || ""),
+      h("div", { class: "btnrow", style: "margin-top:6px" },
+        h("a", { class: "btn", href: "#/r/" + x.r.id, style: "padding:6px 12px;font-size:13px" }, t("seeReviews")),
+        h("a", { class: "btn sec", href: mapsLink(x.r), target: "_blank", rel: "noopener noreferrer", style: "padding:6px 12px;font-size:13px" }, t("navigate"))));
+    L.marker(ll, { icon: pinIcon(L, x.g ? fmtScore(x.g.avg) : "☆", !x.g), title: x.r.name }).addTo(map).bindPopup(pop);
+  }
+  if (S.pos) {
+    L.marker([S.pos.lat, S.pos.lng], { icon: meIcon(L), interactive: false, zIndexOffset: 1000 }).addTo(map);
+    if (S.radius) { map.fitBounds(L.latLng(S.pos.lat, S.pos.lng).toBounds(S.radius * 2000), { padding: [10, 10] }); L.circle([S.pos.lat, S.pos.lng], { radius: S.radius * 1000, color: "#21704A", weight: 1, fillOpacity: 0.05, interactive: false }).addTo(map); }
+    else if (pts.length) map.fitBounds(L.latLngBounds(pts.concat([[S.pos.lat, S.pos.lng]])), { padding: [30, 30], maxZoom: 15 });
+    else map.setView([S.pos.lat, S.pos.lng], 14);
+  } else if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 15 });
+  else map.setView(KL, 11);
+}
+
+/* pick a restaurant's location: tap the map, drag the pin, search, or use my location */
+function locationPicker(initial, queryFn) {
+  let cur = initial ? { lat: initial.lat, lng: initial.lng } : null;
+  let map, marker, L;
+  const msg = h("span", { class: "hint" }, cur ? t("pinSet") : t("pinHint"));
+  const box = h("div", { class: "mapbox small" });
+  const q = h("input", { id: "pinQ", placeholder: t("searchPlacePh"), "aria-label": t("searchPlacePh") });
+  const results = h("div", { class: "sugg-inline" });
+  const set = (ll, zoom) => {
+    cur = { lat: +(+ll.lat).toFixed(6), lng: +(+ll.lng).toFixed(6) };
+    msg.textContent = t("pinSet");
+    if (map) { if (marker) marker.setLatLng([cur.lat, cur.lng]); else addMarker(); map.setView([cur.lat, cur.lng], zoom || Math.max(map.getZoom(), 16)); }
+  };
+  const addMarker = () => {
+    marker = L.marker([cur.lat, cur.lng], { draggable: true, icon: pinIcon(L, "★", false) }).addTo(map);
+    marker.on("dragend", () => { const p = marker.getLatLng(); cur = { lat: +p.lat.toFixed(6), lng: +p.lng.toFixed(6) }; msg.textContent = t("pinSet"); });
+  };
+  const search = async () => {
+    const text = q.value.trim() || queryFn(); if (!text) return;
+    results.replaceChildren(h("span", { class: "hint" }, "…"));
+    try {
+      const res = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=my&q=" + encodeURIComponent(text), { headers: { "Accept-Language": getLang() === "zh" ? "zh,en" : "en" } });
+      const data = await res.json();
+      results.replaceChildren(...(data.length ? data.map((d) => h("button", { type: "button", onclick: () => { set({ lat: d.lat, lng: d.lon }, 17); results.replaceChildren(); } }, d.display_name)) : [h("span", { class: "hint" }, t("noSearchHit"))]));
+    } catch (e) { results.replaceChildren(h("span", { class: "hint" }, t("errGeneric"))); }
+  };
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
+  setTimeout(async () => {
+    try { L = await loadLeaflet(); } catch (e) { box.replaceChildren(h("div", { class: "hint", style: "padding:12px" }, t("mapFail"))); return; }
+    map = L.map(box); osm(L).addTo(map);
+    if (cur) { addMarker(); map.setView([cur.lat, cur.lng], 16); } else map.setView(S.pos ? [S.pos.lat, S.pos.lng] : KL, S.pos ? 15 : 11);
+    map.on("click", (e) => set(e.latlng, map.getZoom()));
+    setTimeout(() => map.invalidateSize(), 200);
+  }, 50);
+  return {
+    el: h("div", { class: "field" }, h("span", { class: "lab" }, t("pinTitle")),
+      h("div", { class: "inline" }, q, h("button", { class: "btn sec", type: "button", onclick: search }, t("searchBtn"))),
+      results, box,
+      h("div", { class: "inline" }, h("button", { class: "ghost", type: "button", onclick: async () => { msg.textContent = "…"; try { set(await locateMe(), 17); } catch (e) { msg.textContent = t("locationFail"); } } }, "📍 " + t("fUseLoc")), msg)),
+    get: () => cur,
+    set: (ll) => set(ll, 17),
+  };
 }

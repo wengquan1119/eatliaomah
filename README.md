@@ -21,5 +21,5 @@ Static site (no build step) on Netlify + Supabase (auth, Postgres, storage).
 - Any member can fix a restaurant's name, area, map link or pinned location.
 - Log in with username or email. Note: the username lookup returns the email for a username, so usernames aren't secret.
 
-## Map mode (later)
-Restaurants already store `lat`/`lng` (set with "use my current location"). A map page can use Leaflet + OpenStreetMap tiles (free) to show a pin per restaurant.
+## Map
+The Map tab uses Leaflet + OpenStreetMap tiles (free, no key). Pins show each place's average rating; amber pins are want-to-go places. "What's near me" uses the browser's location and filters by radius. Places get coordinates from "Use my current location", a full Google Maps link containing coordinates, OpenStreetMap search (Nominatim), or tapping the map in "Edit place details".
