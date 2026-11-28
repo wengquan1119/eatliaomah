@@ -37,7 +37,7 @@ export const STRINGS = {
     formNew: "写食评", formEdit: "编辑食评", publish: "发布", save: "保存", cancel: "取消", close: "关闭",
     fRestaurant: "餐厅名字", fRestaurantPh: "例如：Restoran Kim Lian Kee", fPickHint: "从列表选已有的店，评价会集中在一起",
     fExisting: "已有的店", fNewRest: "新餐厅", fArea: "地区 / 地址", fAreaPh: "例如：Petaling Street, KL",
-    fMap: "Google Maps 链接（可选）", fMapPh: "在 Maps 按「分享」复制链接", fUseLoc: "用我现在的位置", fLocOk: "已拿到位置 ✓",
+    fMap: "地图链接（可选，Google / 高德 / 百度都可以）", fMapPh: "在地图 app 按「分享」复制链接", fUseLoc: "用我现在的位置", fLocOk: "已拿到位置 ✓",
     fDate: "哪天吃的", fRating: "评分", fRatingHint: "点星星左半边是半星", fDishes: "点了什么", fDishesPh: "例如：福建面、生煎包",
     fNotes: "感想", fNotesPh: "好吃在哪里？要注意什么？推荐点什么？", fPrice: "人均大概多少 (RM)",
     fRevisit: "会再去吗？", fReservation: "订位", fCuisine: "菜系", fHalal: "清真", none: "不填",
@@ -55,6 +55,7 @@ export const STRINGS = {
     mapFail: "地图加载不了，请检查网络。", seeReviews: "看评价", navigate: "导航",
     pinTitle: "餐厅位置", pinHint: "在地图上点一下放图钉，可以拖动调整", pinSet: "位置已选好 ✓（记得按保存）",
     searchPlacePh: "搜索地址或店名", searchBtn: "搜索", noSearchHit: "找不到，试试别的写法，或直接在地图上点",
+    chooseMap: "用哪个地图打开？", savedLink: "保存的链接",
     you: "你", back: "返回", viewProfile: "看我的主页", statReviews: "篇食评", statPlaces: "家店", statAvg: "平均给分", statLikes: "个赞", noPostsYet: "还没写过食评",
   },
   en: {
@@ -94,7 +95,7 @@ export const STRINGS = {
     formNew: "Write review", formEdit: "Edit review", publish: "Publish", save: "Save", cancel: "Cancel", close: "Close",
     fRestaurant: "Restaurant", fRestaurantPh: "e.g. Restoran Kim Lian Kee", fPickHint: "Pick an existing place so reviews stay together",
     fExisting: "Existing place", fNewRest: "New place", fArea: "Area / address", fAreaPh: "e.g. Petaling Street, KL",
-    fMap: "Google Maps link (optional)", fMapPh: "Tap Share in Maps and paste the link", fUseLoc: "Use my current location", fLocOk: "Location captured ✓",
+    fMap: "Map link (optional: Google, Amap, Baidu…)", fMapPh: "Tap Share in your map app and paste the link", fUseLoc: "Use my current location", fLocOk: "Location captured ✓",
     fDate: "Date eaten", fRating: "Rating", fRatingHint: "Tap the left half of a star for a half star", fDishes: "What you ordered", fDishesPh: "e.g. Hokkien mee, pan-fried buns",
     fNotes: "Thoughts", fNotesPh: "What was good? Anything to watch out for? What to order?", fPrice: "Rough cost per person (RM)",
     fRevisit: "Go again?", fReservation: "Reservation", fCuisine: "Cuisine", fHalal: "Halal", none: "Skip",
@@ -112,6 +113,7 @@ export const STRINGS = {
     mapFail: "Couldn't load the map. Check your connection.", seeReviews: "Reviews", navigate: "Directions",
     pinTitle: "Location", pinHint: "Tap the map to drop a pin, drag to adjust", pinSet: "Location set ✓ (remember to save)",
     searchPlacePh: "Search an address or place", searchBtn: "Search", noSearchHit: "Nothing found. Try another spelling, or tap the map.",
+    chooseMap: "Open in which map?", savedLink: "Saved link",
     you: "you", back: "Back", viewProfile: "View my profile", statReviews: "reviews", statPlaces: "places", statAvg: "avg rating", statLikes: "likes", noPostsYet: "No reviews yet",
   },
 };

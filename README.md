@@ -2,7 +2,7 @@
 
 A small food-review site for friends: log where you ate, when, the rating, what you ordered, your thoughts and photos. Search to see if anyone has been somewhere, see who ate at each place, like and comment, and keep a "want to go" list. Chinese and English UI.
 
-Static site (no build step) on Netlify + Supabase (auth, Postgres, storage).
+Static site (no build step) on Netlify + Supabase (auth, Postgres, storage). Libraries (supabase-js 2.119.0, Leaflet 1.9.4) are vendored in `vendor/` so the site doesn't depend on third-party CDNs (helps in China). Google Fonts load non-blocking and fall back to system fonts.
 
 ## Files
 - `index.html`, `styles.css`, `app.js`, `i18n.js` — the site

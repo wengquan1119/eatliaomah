@@ -234,3 +234,6 @@ a.person{color:inherit;text-decoration:none;border-radius:8px}
 .sugg-inline{display:flex;flex-direction:column;gap:2px}
 .sugg-inline button{text-align:left;border:0;background:var(--sunk);border-radius:8px;padding:8px 10px;font-size:13px}
 .leaflet-container{font:inherit}
+.navlist{display:flex;flex-direction:column;gap:8px}
+.navlist .btn{justify-content:space-between}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);font-size:13px;font-weight:500;cursor:pointer}

@@ -1,8 +1,7 @@
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/+esm";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import { t, getLang, setLang } from "./i18n.js";
 
-const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const app = document.getElementById("app");
 setLang(getLang());
 
@@ -30,6 +29,26 @@ function fmtDate(s) {
   const sameYear = d.getFullYear() === new Date().getFullYear();
   return new Intl.DateTimeFormat(getLang() === "zh" ? "zh-CN" : "en-MY", sameYear ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" }).format(d);
 }
+// Map apps to open a place in. Coordinates are GPS (WGS-84); Amap/Baidu are told so they convert.
+function navLinks(r) {
+  const name = [r.name, r.area].filter(Boolean).join(" ");
+  const q = encodeURIComponent(name), has = r.lat != null;
+  const ll = has ? `${r.lat},${r.lng}` : "";
+  const out = [];
+  if (safeHttps(r.map_url)) out.push([t("savedLink"), r.map_url]);
+  out.push(["Google Maps", has ? `https://www.google.com/maps/search/?api=1&query=${ll}` : `https://www.google.com/maps/search/?api=1&query=${q}`]);
+  out.push(["高德地图 Amap", has ? `https://uri.amap.com/marker?position=${r.lng},${r.lat}&name=${encodeURIComponent(r.name)}&coordinate=wgs84&callnative=1` : `https://uri.amap.com/search?keyword=${q}&callnative=1`]);
+  out.push(["百度地图 Baidu", has ? `https://api.map.baidu.com/marker?location=${ll}&title=${encodeURIComponent(r.name)}&content=${q}&coord_type=wgs84&output=html&src=eatliaomah` : `https://map.baidu.com/search/${q}`]);
+  out.push(["Apple Maps", has ? `https://maps.apple.com/?ll=${ll}&q=${encodeURIComponent(r.name)}` : `https://maps.apple.com/?q=${q}`]);
+  out.push(["Waze", has ? `https://waze.com/ul?ll=${ll}&navigate=yes` : `https://waze.com/ul?q=${q}`]);
+  return out;
+}
+function openNav(r) {
+  if (!r) return;
+  const d = dialog(t("chooseMap"), h("div", { class: "navlist" }, navLinks(r).map(([label, url]) =>
+    h("a", { class: "btn sec", href: url, target: "_blank", rel: "noopener noreferrer", onclick: () => setTimeout(() => d.close(), 300) }, label, " ↗"))));
+}
+const navBtn = (r, label, cls, style) => h("button", { type: "button", class: cls, style, onclick: () => openNav(r) }, label);
 function mapsLink(r) {
   if (!r) return "#";
   return safeHttps(r.map_url)
@@ -361,7 +380,7 @@ function viewRestaurant(id) {
     chips.length ? h("div", { class: "chips" }, chips) : null,
     h("div", { class: "btnrow" },
       h("button", { class: "btn" + (starred ? " on" : " sec"), onclick: () => toggleStar(id) }, starred ? "★ " + t("wanted") : "☆ " + t("wantToGo")),
-      h("a", { class: "btn sec", href: mapsLink(r), target: "_blank", rel: "noopener noreferrer" }, t("openMaps") + " ↗"),
+      navBtn(r, "🧭 " + t("navigate"), "btn sec"),
       h("button", { class: "btn", onclick: () => openForm({ restaurant: r }) }, t("meToo"))),
     h("div", { class: "btnrow" },
       h("button", { class: "ghost", onclick: async (e) => {
@@ -487,7 +506,7 @@ function reviewCard(rv, opts = {}) {
           h("div", { class: "meta" },
             h("span", null, "🗓 " + fmtDate(rv.visited_on)),
             !opts.hideName && r.area ? h("span", null, "📍 " + r.area) : null,
-            h("a", { href: mapsLink(r), target: "_blank", rel: "noopener noreferrer" }, t("map") + " ↗"))),
+            r.id ? navBtn(r, t("map") + " ↗", "linkbtn") : null)),
         h("div", { class: "score" }, h("span", { class: "num" }, String(Number(rv.rating))), starsEl(Number(rv.rating)))),
       rv.dishes ? h("div", { class: "dishes" }, h("span", { class: "label" }, t("ate")), rv.dishes) : null,
       notes,
@@ -880,8 +899,8 @@ let leafletP;
 function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   if (!leafletP) leafletP = new Promise((res, rej) => {
-    document.head.append(h("link", { rel: "stylesheet", href: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" }));
-    const sc = h("script", { src: "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" });
+    document.head.append(h("link", { rel: "stylesheet", href: "vendor/leaflet/leaflet.css" }));
+    const sc = h("script", { src: "vendor/leaflet/leaflet.js" });
     sc.onload = () => res(window.L); sc.onerror = () => { leafletP = null; rej(new Error("leaflet")); };
     document.head.append(sc);
   });
@@ -971,7 +990,7 @@ async function initMap(box, items) {
       h("div", { class: "who" }, x.km != null ? fmtKm(x.km) + " · " : "", x.r.area || ""),
       h("div", { class: "btnrow", style: "margin-top:6px" },
         h("a", { class: "btn", href: "#/r/" + x.r.id, style: "padding:6px 12px;font-size:13px" }, t("seeReviews")),
-        h("a", { class: "btn sec", href: mapsLink(x.r), target: "_blank", rel: "noopener noreferrer", style: "padding:6px 12px;font-size:13px" }, t("navigate"))));
+        navBtn(x.r, t("navigate"), "btn sec", "padding:6px 12px;font-size:13px")));
     L.marker(ll, { icon: pinIcon(L, x.g ? fmtScore(x.g.avg) : "☆", !x.g), title: x.r.name }).addTo(map).bindPopup(pop);
   }
   if (S.pos) {
