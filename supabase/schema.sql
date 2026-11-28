@@ -132,6 +132,7 @@ create table public.reviews (
   revisit text check (revisit in ('yes', 'maybe', 'no')),
   reservation text check (reservation in ('required', 'not_needed', 'not_accepted', 'no_weekend')),
   cuisine text check (char_length(cuisine) <= 30),
+  venue text check (char_length(venue) <= 30),
   halal text check (halal in ('halal', 'no_pork', 'non_halal')),
   photos text[] not null default '{}' check (cardinality(photos) <= 8),
   created_at timestamptz not null default now(),

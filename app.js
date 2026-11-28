@@ -42,6 +42,8 @@ function starsEl(v, size) {
   if (size) el.style.fontSize = size;
   return el;
 }
+const HIDDEN_CUISINES = ["cafe", "hawker"]; // moved to venue type; kept for old reviews
+const labelOf = (group, v) => { const d = t(group); return d && typeof d === "object" && v in d ? d[v] : v; };
 const fmtScore = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const AV_COLORS = ["#21704A", "#C2412B", "#2D6CB5", "#8A4FB5", "#C98A0B", "#1F8A8A", "#B5446E", "#5B6B2F"];
 function avatar(uid) {
@@ -98,7 +100,7 @@ function restLabel(r) { return r ? r.name : "?"; }
 function searchHay(rv) {
   const r = S.restaurants.get(rv.restaurant_id) || {};
   const a = S.profiles.get(rv.author_id) || {};
-  return norm([r.name, r.area, rv.dishes, rv.notes, a.display_name, a.username, rv.cuisine && t("cuisines." + rv.cuisine)].join(" "));
+  return norm([r.name, r.area, rv.dishes, rv.notes, a.display_name, a.username, rv.cuisine && labelOf("cuisines", rv.cuisine), rv.venue && labelOf("venues", rv.venue)].join(" "));
 }
 function filteredReviews() {
   const terms = norm(S.q).split(" ").filter(Boolean);
@@ -125,7 +127,7 @@ function groupPlaces(list) {
 function placeFacts(reviews) {
   const sorted = reviews.slice().sort((a, b) => b.visited_on.localeCompare(a.visited_on));
   const pick = (k) => (sorted.find((x) => x[k]) || {})[k];
-  return { cuisine: pick("cuisine"), halal: pick("halal"), reservation: pick("reservation") };
+  return { venue: pick("venue"), cuisine: pick("cuisine"), halal: pick("halal"), reservation: pick("reservation") };
 }
 const iStarred = (rid) => S.stars.some((s) => s.restaurant_id === rid && s.user_id === S.me.id);
 
@@ -331,7 +333,8 @@ function viewRestaurant(id) {
   const wanters = S.stars.filter((s) => s.restaurant_id === id).map((s) => s.user_id);
   const starred = iStarred(id);
   const chips = [];
-  if (facts.cuisine) chips.push(h("span", { class: "chip" }, t("cuisines." + facts.cuisine)));
+  if (facts.venue) chips.push(h("span", { class: "chip" }, labelOf("venues", facts.venue)));
+  if (facts.cuisine) chips.push(h("span", { class: "chip" }, labelOf("cuisines", facts.cuisine)));
   if (facts.halal) chips.push(h("span", { class: "chip" }, t("halal." + facts.halal)));
   if (facts.reservation) chips.push(h("span", { class: "chip" }, t("reservation." + facts.reservation)));
   if (r.lat != null) chips.push(h("span", { class: "chip go" }, "📍 " + t("hasLocation")));
@@ -431,7 +434,8 @@ function reviewCard(rv, opts = {}) {
   if (rv.revisit) chips.push(h("span", { class: "chip" + (rv.revisit === "yes" ? " go" : "") }, t("revisit." + rv.revisit)));
   if (rv.price_per_person) chips.push(h("span", { class: "chip" }, t("perPax", Number(rv.price_per_person))));
   if (rv.reservation) chips.push(h("span", { class: "chip" }, t("reservation." + rv.reservation)));
-  if (rv.cuisine) chips.push(h("span", { class: "chip" }, t("cuisines." + rv.cuisine)));
+  if (rv.venue) chips.push(h("span", { class: "chip" }, labelOf("venues", rv.venue)));
+  if (rv.cuisine) chips.push(h("span", { class: "chip" }, labelOf("cuisines", rv.cuisine)));
   if (rv.halal) chips.push(h("span", { class: "chip" }, t("halal." + rv.halal)));
   const likers = S.likes.get(rv.id) || new Set();
   const liked = likers.has(S.me.id);
@@ -662,8 +666,20 @@ function openForm(opts = {}) {
   const dishes = h("input", { id: "fDishes", maxlength: 300, placeholder: t("fDishesPh"), value: rv ? rv.dishes || "" : "" });
   const notes = h("textarea", { id: "fNotes", maxlength: 5000, placeholder: t("fNotesPh") }); notes.value = rv ? rv.notes || "" : "";
   const price = h("input", { id: "fPrice", type: "number", inputmode: "decimal", min: 0, step: "0.5", placeholder: "25", value: rv && rv.price_per_person ? Number(rv.price_per_person) : "" });
-  const cuisine = h("select", { id: "fCuisine" }, h("option", { value: "" }, t("none")), Object.keys(t("cuisines")).map((k) => h("option", { value: k }, t("cuisines." + k))));
-  cuisine.value = rv && rv.cuisine ? rv.cuisine : "";
+  // select + optional "other" text box; a value that isn't a preset key is stored as the typed text
+  function pickWithOther(id, group, current, hidden = []) {
+    const keys = Object.keys(t(group)).filter((k) => !hidden.includes(k) || k === current);
+    const sel = h("select", { id }, h("option", { value: "" }, t("none")), keys.map((k) => h("option", { value: k }, t(group + "." + k))));
+    const other = h("input", { id: id + "Other", maxlength: 30, placeholder: t("otherPh"), "aria-label": t("otherPh") });
+    if (current && keys.includes(current)) sel.value = current;
+    else if (current) { sel.value = "other"; other.value = current; }
+    const sync = () => { other.hidden = sel.value !== "other"; };
+    sel.addEventListener("change", () => { sync(); if (!other.hidden) other.focus(); }); sync();
+    return { el: h("div", { style: "display:flex;flex-direction:column;gap:8px" }, sel, other),
+      value: () => (sel.value === "other" && other.value.trim() ? other.value.trim() : sel.value || null) };
+  }
+  const cuisine = pickWithOther("fCuisine", "cuisines", rv && rv.cuisine, HIDDEN_CUISINES);
+  const venue = pickWithOther("fVenue", "venues", rv && rv.venue);
 
   // half-star picker
   const starBox = h("div", { class: "starpick", role: "slider", tabindex: 0, "aria-valuemin": 0.5, "aria-valuemax": 5, "aria-label": t("fRating") });
@@ -722,7 +738,8 @@ function openForm(opts = {}) {
     h("div", { class: "dlg-h" }, h("h2", null, rv ? t("formEdit") : t("formNew")), h("button", { type: "button", class: "x", "aria-label": t("close"), onclick: () => d.close() }, "×")),
     h("div", { class: "dlg-b" },
       picker.el,
-      h("div", { class: "row2" }, field("fDate", t("fDate") + " *", date), field("fCuisine", t("fCuisine"), cuisine)),
+      h("div", { class: "row2" }, field("fDate", t("fDate") + " *", date), field("fVenue", t("fVenue"), venue.el)),
+      h("div", { class: "row2" }, field("fCuisine", t("fCuisine"), cuisine.el), h("div")),
       field(null, t("fRating") + " *", starBox),
       field("fDishes", t("fDishes"), dishes),
       field("fNotes", t("fNotes"), notes),
@@ -745,7 +762,7 @@ function openForm(opts = {}) {
         restaurant_id, visited_on: date.value, rating: st.rating,
         dishes: dishes.value.trim() || null, notes: notes.value.trim() || null,
         price_per_person: price.value ? Math.max(0, Number(price.value)) : null,
-        revisit: st.revisit, reservation: st.reservation, halal: st.halal, cuisine: cuisine.value || null,
+        revisit: st.revisit, reservation: st.reservation, halal: st.halal, cuisine: cuisine.value(), venue: venue.value(),
         photos: st.photos.filter((p) => p.path && !p.error).map((p) => p.path),
       };
       const { error } = rv ? await sb.from("reviews").update(row).eq("id", rv.id) : await sb.from("reviews").insert(row);
